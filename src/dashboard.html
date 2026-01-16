@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rust Host Monitor</title>
+    <style>
+        :root {
+            --bg: #1a1b26;
+            --card: #24283b;
+            --text: #c0caf5;
+            --accent: #7aa2f7;
+            --success: #9ece6a;
+            --warn: #e0af68;
+            --danger: #f7768e;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .dashboard {
+            background-color: var(--card);
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+            width: 350px;
+        }
+        h1 { margin-top: 0; font-size: 1.5rem; text-align: center; color: var(--accent); }
+        .meta { text-align: center; font-size: 0.9rem; margin-bottom: 2rem; opacity: 0.7; }
+        
+        .metric { margin-bottom: 1.5rem; }
+        .metric-header { display: flex; justify-content: space-between; margin-bottom: 0.5rem; }
+        .bar-bg { background: rgba(255,255,255,0.1); height: 10px; border-radius: 5px; overflow: hidden; }
+        .bar-fill { height: 100%; width: 0%; transition: width 0.5s ease; }
+        
+        /* Dynamic colors classes */
+        .c-low { background-color: var(--success); }
+        .c-med { background-color: var(--warn); }
+        .c-high { background-color: var(--danger); }
+
+        .status-dot {
+            height: 10px; width: 10px; background-color: var(--success);
+            border-radius: 50%; display: inline-block; margin-right: 5px;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="dashboard">
+    <h1><span class="status-dot"></span>Host Monitor</h1>
+    <div class="meta" id="host-info">Connecting...</div>
+
+    <div class="metric">
+        <div class="metric-header">
+            <span>CPU Load</span>
+            <span id="cpu-val">0%</span>
+        </div>
+        <div class="bar-bg">
+            <div id="cpu-bar" class="bar-fill c-low"></div>
+        </div>
+    </div>
+
+    <div class="metric">
+        <div class="metric-header">
+            <span>Memory</span>
+            <span id="mem-val">0 / 0 GB</span>
+        </div>
+        <div class="bar-bg">
+            <div id="mem-bar" class="bar-fill c-low"></div>
+        </div>
+    </div>
+
+    <div class="metric">
+        <div class="metric-header">
+            <span>Uptime</span>
+            <span id="uptime-val">0h 0m</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    function formatBytes(bytes) {
+        return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+    }
+
+    function formatUptime(seconds) {
+        const h = Math.floor(seconds / 3600);
+        const m = Math.floor((seconds % 3600) / 60);
+        return `${h}h ${m}m`;
+    }
+
+    function getColor(percentage) {
+        if (percentage > 80) return 'var(--danger)';
+        if (percentage > 50) return 'var(--warn)';
+        return 'var(--success)';
+    }
+
+    async function update() {
+        try {
+            const res = await fetch('/api/stats');
+            if (!res.ok) throw new Error('Network error');
+            const data = await res.json();
+
+            // Meta
+            document.getElementById('host-info').innerText = `${data.host_name} (${data.os_name})`;
+            document.getElementById('uptime-val').innerText = formatUptime(data.uptime);
+
+            // CPU
+            const cpu = data.cpu_usage.toFixed(1);
+            const cpuBar = document.getElementById('cpu-bar');
+            document.getElementById('cpu-val').innerText = `${cpu}%`;
+            cpuBar.style.width = `${cpu}%`;
+            cpuBar.style.backgroundColor = getColor(data.cpu_usage);
+
+            // Memory
+            const memPct = (data.memory_used / data.memory_total) * 100;
+            const memBar = document.getElementById('mem-bar');
+            document.getElementById('mem-val').innerText = `${formatBytes(data.memory_used)} / ${formatBytes(data.memory_total)}`;
+            memBar.style.width = `${memPct}%`;
+            memBar.style.backgroundColor = getColor(memPct);
+
+        } catch (e) {
+            console.error(e);
+            document.getElementById('host-info').innerText = "Disconnected";
+        }
+    }
+
+    // Update time
+    setInterval(update, 4000);
+    update();
+</script>
+
+</body>
+</html>
